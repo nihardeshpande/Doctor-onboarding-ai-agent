@@ -1,8 +1,10 @@
+from __future__ import annotations
+
 import uuid
 from datetime import datetime
 
 from sqlalchemy import Boolean, DateTime, String, Uuid, func
-from sqlalchemy.orm import Mapped, mapped_column
+from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.session import Base
 
@@ -34,4 +36,8 @@ class Doctor(Base):
         nullable=False,
         server_default=func.now(),
         onupdate=func.now(),
+    )
+
+    communication_logs: Mapped[list["CommunicationLog"]] = relationship(
+        back_populates="doctor"
     )

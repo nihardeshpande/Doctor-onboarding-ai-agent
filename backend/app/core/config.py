@@ -9,5 +9,18 @@ class Settings(BaseSettings):
     database_url: str = "sqlite:///./app.db"
     frontend_url: str = "http://localhost:3000"
 
+    # Email configuration (Phase 2 — Email Outreach)
+    email_provider: str = "smtp"
+    email_from: str = "outreach@example.com"
+    email_api_key: str | None = None
+
+    # Backend URL for links in emails
+    backend_url: str = "http://localhost:8000"
+
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+
 
 settings = Settings()
