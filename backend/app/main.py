@@ -2,7 +2,7 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import doctors
+from app.api.routes import doctors, communication_logs
 from app.core.config import settings
 
 app = FastAPI(title="Doctor Outreach Agent API")
@@ -27,6 +27,7 @@ def health():
 
 
 app.include_router(doctors.router)
+app.include_router(communication_logs.router)
 
 # Dependency overrides for testing
 from app.database.session import get_db as _get_db
