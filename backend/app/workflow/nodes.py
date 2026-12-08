@@ -179,6 +179,8 @@ def initiate_call(state: WorkflowState, db: Session) -> WorkflowState:
             doctor_name=state.doctor_name,
             doctor_phone=state.doctor_details.get("phone", ""),
             doctor_email=state.doctor_email,
+            doctor_specialization=state.doctor_details.get("specialization", ""),
+            outreach_id=state.outreach_id,
         )
     except Exception as e:
         state.call_status = "failed"
@@ -202,6 +204,7 @@ def initiate_call(state: WorkflowState, db: Session) -> WorkflowState:
                     doctor_id=uuid.UUID(state.doctor_id),
                     status="sent",
                     current_stage="call_initiated",
+                    channel="voice",
                 )
                 db.add(log)
             log.provider_reference = call_id

@@ -26,6 +26,8 @@ class Settings(BaseSettings):
     retell_api_key: str | None = None
     retell_agent_id: str | None = None
     retell_from_number: str | None = None
+    # When set, POST /webhooks/retell requires a matching X-Retell-Secret header.
+    retell_webhook_secret: str | None = None
 
 
 settings = Settings()

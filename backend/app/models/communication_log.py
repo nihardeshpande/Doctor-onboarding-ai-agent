@@ -3,7 +3,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import DateTime, String, Uuid, ForeignKey, func, Index
+from sqlalchemy import DateTime, String, Text, Uuid, ForeignKey, func, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.session import Base
@@ -25,6 +25,12 @@ class CommunicationLog(Base):
         DateTime(timezone=True), nullable=True
     )
     current_stage: Mapped[str] = mapped_column(String(64), nullable=False, default="email_sent")
+    # Phase 5 — voice interactions store the same log row shape as email.
+    channel: Mapped[str] = mapped_column(
+        String(16), nullable=False, default="email", server_default="email"
+    )
+    outcome: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    content_or_summary: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, server_default=func.now()
     )
