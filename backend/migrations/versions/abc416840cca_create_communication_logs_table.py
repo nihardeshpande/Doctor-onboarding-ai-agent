@@ -31,6 +31,7 @@ def upgrade() -> None:
         sa.Column("current_stage", sa.String(length=64), nullable=False, server_default="email_sent"),
         sa.Column("created_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("CURRENT_TIMESTAMP")),
         sa.Column("updated_at", sa.DateTime(timezone=True), nullable=False, server_default=sa.text("CURRENT_TIMESTAMP"), onupdate=sa.text("CURRENT_TIMESTAMP")),
+        sa.ForeignKeyConstraint(["doctor_id"], ["doctors.id"]),
         sa.PrimaryKeyConstraint("id"),
     )
     op.create_index(

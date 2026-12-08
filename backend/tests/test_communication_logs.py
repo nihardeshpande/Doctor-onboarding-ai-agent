@@ -40,29 +40,32 @@ def _make_client():
 
     app.dependency_overrides[get_db] = override_get_db
 
-    # Mock the email service so tests don't actually send mail
-    with patch("app.api.routes.communication_logs.get_email_service") as mock_get:
-        mock_service = MagicMock()
-        mock_service.send.return_value = {
-            "status": "sent",
-            "reference": "msg-123",
-        }
-        mock_get.return_value = mock_service
+    # Mock the email service so tests don't actually send mail. The patcher must
+    # stay active for the whole test, not just this function's scope.
+    patcher = patch("app.api.routes.communication_logs.get_email_service")
+    mock_get = patcher.start()
+    mock_service = MagicMock()
+    mock_service.send.return_value = {
+        "status": "sent",
+        "reference": "msg-123",
+    }
+    mock_get.return_value = mock_service
 
-    return TestClient(app)
+    client = TestClient(app)
+    client.mock_email_service = mock_service
+    return client
 
 
-def _create_test_doctor(client):
+def _create_test_doctor(client, **kwargs):
     """Helper: create a test doctor via POST /doctors and return the ID."""
-    r = client.post(
-        "/doctors",
-        json={
-            "name": "Dr. Test",
-            "email": "test@example.com",
-            "city": "Mumbai",
-            "specialization": "Cardiology",
-        },
-    )
+    payload = {
+        "name": "Dr. Test",
+        "email": f"{uuid.uuid4()}@example.com",
+        "city": "Mumbai",
+        "specialization": "Cardiology",
+    }
+    payload.update(kwargs)
+    r = client.post("/doctors", json=payload)
     assert r.status_code == 201, f"Failed to create doctor: {r.json()}"
     return r.json()["id"]
 
@@ -144,11 +147,44 @@ def test_send_email_templates_rendered():
     assert r.status_code in (200, 201), f"Expected 200 or 201, got {r.status_code}: {r.json()}"
 
     # Verify the registration link contains the doctor's email
+    mock_service = client.mock_email_service
     send_kwargs = mock_service.send.call_args
-    args = send_kwargs[0]  # positional args
-    assert "personal@example.com" in args[0]  # to_email
-    assert "register" in args[2]  # html_body contains registration link
-    assert "Dr. Personalized" in args[2]  # html_body contains doctor name
+    args = send_kwargs[0] or ()  # positional args
+    kwargs = send_kwargs[1] or {}
+    to_email = kwargs.get("to_email", args[0] if args else None)
+    html_body = kwargs.get("html_body", args[2] if len(args) > 2 else None)
+    assert "personal@example.com" in to_email  # to_email
+    assert "register" in html_body  # html_body contains registration link
+    assert "Dr. Personalized" in html_body  # html_body contains doctor name
+
+
+def test_send_email_provider_failure_logged():
+    """FR-4: A provider failure is recorded as a failed log, not a 500."""
+    client = _make_client()
+    client.mock_email_service.send.return_value = {
+        "status": "failed",
+        "reference": None,
+        "detail": "SMTP server unreachable",
+    }
+    doctor_id = _create_test_doctor(client)
+
+    r = client.post(f"/doctors/{doctor_id}/send-email")
+    assert r.status_code == 201, f"Expected 201, got {r.status_code}: {r.json()}"
+    body = r.json()
+    assert body["status"] == "failed"
+    assert body["error_message"] == "SMTP server unreachable"
+
+
+def test_send_email_opted_out_is_not_sent():
+    """Edge case: opted-out doctor gets a failed log and no send."""
+    client = _make_client()
+    doctor_id = _create_test_doctor(client, opted_out=True)
+
+    r = client.post(f"/doctors/{doctor_id}/send-email")
+    assert r.status_code == 201, f"Expected 201, got {r.status_code}: {r.json()}"
+    assert r.json()["status"] == "failed"
+    assert "opted out" in r.json()["error_message"]
+    client.mock_email_service.send.assert_not_called()
 
 
 def test_send_email_valid():
