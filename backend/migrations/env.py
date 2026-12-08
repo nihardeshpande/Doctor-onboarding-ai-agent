@@ -7,7 +7,7 @@ from alembic import context
 
 from app.core.config import settings
 from app.database.session import Base
-from app.models import doctor  # noqa: F401  (register models with Base.metadata)
+from app.models import doctor, communication_log, outreach  # noqa: F401  (register models with Base.metadata)
 
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.

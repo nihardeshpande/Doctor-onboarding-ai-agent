@@ -12,6 +12,9 @@ os.environ["SMTP_HOST"] = ""
 os.environ["SMTP_USERNAME"] = ""
 os.environ["SMTP_PASSWORD"] = ""
 os.environ["EMAIL_API_KEY"] = ""
+os.environ["RETELL_API_KEY"] = ""
+os.environ["RETELL_AGENT_ID"] = ""
+os.environ["RETELL_FROM_NUMBER"] = ""
 
 import pytest
 from fastapi.testclient import TestClient
@@ -21,11 +24,7 @@ from sqlalchemy.pool import StaticPool
 
 from app.main import app
 from app.database.session import get_db, Base
-from app.models import doctor, communication_log  # noqa: F401  (register models)
-
-# Phase 0 quarantine: tests for phases that have not landed yet.
-# Remove a glob from this list when its phase is implemented.
-collect_ignore_glob = ["test_workflow.py"]
+from app.models import doctor, communication_log, outreach  # noqa: F401  (register models)
 
 
 def make_client() -> TestClient:
