@@ -1,14 +1,18 @@
+import uuid
+from datetime import datetime
+
 from pydantic import BaseModel, ConfigDict
 
 
 class CommunicationLogRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    id: str
-    doctor_id: str
+    id: uuid.UUID
+    doctor_id: uuid.UUID
     status: str
     provider_reference: str | None
-    sent_at: str | None
+    error_message: str | None
+    sent_at: datetime | None
     current_stage: str
-    created_at: str
-    updated_at: str
+    created_at: datetime
+    updated_at: datetime
