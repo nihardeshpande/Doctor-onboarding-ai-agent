@@ -1,0 +1,101 @@
+# Plan: Complete the Doctor Outreach & Onboarding Agent (Phases 0–8)
+
+## Context
+
+The master spec (`.claude/specs/main-spec.md`) defines 8 phases for a deployed, demoable app: doctor onboarding with automated invitation emails (real Gmail SMTP), registration tracking, a LangGraph workflow, Retell AI voice follow-up calls, a Next.js dashboard, deployment (PostgreSQL/Render/Vercel), and E2E testing.
+
+**Current reality (verified):** Only the backend partially exists. Doctor CRUD + registration work (11/11 tests green), but 20/35 tests fail because:
+- `POST /doctors/{id}/send-email` route doesn't exist (CommunicationLog model/table gone — only orphan `.pyc`s remain)
+- `workflow.py` is a stub — the 8 real node functions in `nodes.py` are never called; `GET /outreach/{id}` always 404s
+- Outreach route has a UUID bug (`db.get(Doctor, raw_string)` → crash for ALL requests); the only migration has a syntax error; no `Outreach` model
+- `email_service.py`: missing `import uuid` (crashes on send), reads no env vars, recursive `_send_smtp`
+- `retell_service.py`: duplicate `process_call_result`, undefined `doctor_name`, non-existent `httpx.run()` — real calls can never succeed
+- Webhook validates `call_id` then never uses it — no idempotency
+- No alembic.ini, no migrations/env.py, no requirements.txt in the working tree
+- Phases 6 (dashboard), 7 (deployment), 8 (E2E) are entirely unimplemented. No frontend, no README.
+- Git: two divergent lineages. `feature/backend-foundation` holds an unmerged commit `80e9aab` with salvageable infra (alembic.ini, env.py, requirements.txt, core/config.py, email_templates.py, seed script, test_doctors.py, communication_logs migration). Everything working exists only untracked/staged on `feature/workflow-orchestration`.
+
+**User-confirmed scope:** full 8-phase build; clean junk and commit (branch-per-phase, PRs to `master`); wire REAL integrations (user supplies Gmail app password, Retell credentials, Render/Vercel/Postgres/Resend accounts) with demo-mode fallback when credentials absent (spec FR-5) so no phase blocks on credentials.
+
+## Phase 0 — Repo hygiene & git catch-up (~half day)
+
+**Branch:** `feature/workflow-orchestration` → `feature/registration-tracking` → `master`
+
+1. **Delete junk** (all untracked): 13 `debug_routes*.py`, `test_direct.py`, `test_routes.py`, `SUMMARY.md`, `null`, `out.txt`, root `app.db` (0 bytes), `MEMORY.md` (1 byte), empty `backend/backend/` tree, `backend/.venv2`, orphan `__pycache__` dirs whose sources are gone, stale root-level `app/`/`migrations/`/`scripts/`/`tests/` duplicates. **Keep:** root `.venv` (real env), `backend/app.db` (real data).
+2. **Tighten `.gitignore`:** add `.pytest_cache/`, `backend/.venv*/`, `node_modules/`, `.next/`.
+3. **Safety-net snapshot** on `feature/workflow-orchestration`: commit ALL remaining real code (staged stubs + untracked working files + specs + `.env.example`) as one WIP commit. Never merge this branch wholesale; later phases pull files from it via `git checkout <ref> -- <path>`.
+4. **Land working layer properly:** on `feature/registration-tracking`, commit the Phase 1/3 files (main.py, doctors/registration routes, models, schemas, database/, tests, conftest) — excluding Phase 2/4/5 stubs. Salvage from `feature/backend-foundation` commit `80e9aab`: `backend/requirements.txt` (verify against `pip freeze` of working venv; pin versions), `alembic.ini`, `migrations/env.py`, `script.py.mako`, `scripts/seed_doctors.py`, `tests/test_doctors.py`. Quarantine not-yet-implemented test files (`test_communication_logs.py`, `test_workflow.py`) with `pytest.mark.skip` until their phases land. Merge → `master`.
+
+**Verify:** `pytest tests/test_registration.py tests/test_doctors.py` green; `uvicorn app.main:app` starts, `GET /health` OK; `git status` clean on master.
+
+## Phase 2 — Email outreach (branch `feature/email-outreach`, ~1 day)
+
+**Key files:** `backend/app/services/email_service.py` (rewrite), `backend/app/models/communication_log.py` (new), `backend/app/schemas/communication_log.py` (new), `backend/app/api/routes/communication_logs.py` (recreate per spec 02), `backend/app/services/email_templates.py` (salvage from `80e9aab`), `backend/app/core/config.py` (salvage), `backend/app/database/session.py` (honor `DATABASE_URL`).
+
+1. **Salvage infra** from `80e9aab`: alembic.ini, env.py, config, templates. Wire `env.py` to `app.database.session.Base` + `DATABASE_URL`. Migration chain: doctors → communication_logs → outreach.
+2. **CommunicationLog model + migration** per spec 02: id, doctor_id FK, channel, status (sent/failed), provider_reference, sent_at, current_stage, error_message, timestamps. Register in `models/__init__.py` so tests' `create_all` picks it up.
+3. **Rewrite email_service.py:** read `EMAIL_PROVIDER/EMAIL_FROM/SMTP_*/EMAIL_API_KEY` env vars; `SMTPEmailService` (smtplib + STARTTLS 587, Gmail app password — real integration) and `ApiEmailService` (HTTPS email API for Render; full wiring in Phase 7). **Demo mode when creds absent** → `{"status":"sent","reference":"demo-<uuid>"}`. Return contract `{"status","reference","detail"}` — `nodes.send_email` and test mocks depend on this exact shape. Fix `import uuid`; remove recursive `_send_smtp`.
+4. **`POST /doctors/{id}/send-email`** per spec 02 + the 6 existing tests: manual UUID validation → 422 `{"detail":"Invalid doctor ID format"}` (tests assert this exact message); 404 Doctor not found; opted-out → no send, failed log; **idempotent**: existing sent log for doctor → return it with 200 (first send 201); provider failure → failed log, not 500.
+5. **Tests:** make `test_communication_logs.py` 6/6 green as-written (don't modify them); add `tests/test_email_service.py` (adapter selection, template rendering, SMTP failure path with mocked `smtplib.SMTP`, demo mode). Keep registration 11/11.
+
+**Verify:** full pytest green (skips excepted); `alembic upgrade head` + `downgrade -1` + `upgrade head` reversible; **user-supplied Gmail app password** → one manual real send to a test inbox (one-off, user-initiated; never in automated tests). Merge → master.
+
+## Phase 4 — LangGraph workflow orchestration (branch `feature/workflow-orchestration`, ~1.5 days)
+
+**Key files:** `backend/app/workflow/workflow.py` (replace stub with real graph), `backend/app/workflow/nodes.py` (fix integration points), `backend/app/models/outreach.py` (new), `backend/app/schemas/outreach.py` (new), `backend/migrations/versions/20261202_04_workflow_orchestration.py` (fix), `backend/app/api/routes/outreach/__init__.py` (fix), `backend/tests/test_workflow.py` (rewrite), move shared client factory to `backend/tests/conftest.py`.
+
+1. **Outreach model + migration fix:** model per the migration's schema (id, doctor_id FK, current_stage, status, email_status, call_status, call_outcome, errors JSON, completed_at). Fix the migration's line-133 syntax error (`def downgrade() -> None:` on its own line); set `down_revision` = communication_logs migration; align columns with model.
+2. **Wire the real graph:** delete `MinimalWorkflow`; build `StateGraph` with the existing 8 node functions (closures/`functools.partial` for the `(state, db)` signature). Conditional routing: registered → update_status → END; not_registered → prepare_call → initiate_call → process_result → update_status → END; opted_out → END. `MemorySaver` checkpointer.
+3. **`start_outreach`:** create Outreach row first (real UUID, not "placeholder"), run graph, persist final state through `update_status` (write stage/status/errors/completed_at). Remove dead `from app.main import app`. `get_outreach_status`: query the Outreach table. Fix all UUID handling (`uuid.UUID(...)` before `db.get`).
+4. **Outreach route:** fix UUID bug (broken for ALL requests today); **409 duplicate prevention** — existing non-terminal outreach for the doctor → 409; terminal → allow fresh run. `GET /outreach/{id}` real lookup.
+5. **Nodes integration:** `send_email` creates the CommunicationLog (reuse the route's internal function so both paths log identically); `initiate_call` persists the Retell call_id into the log's `provider_reference` (this is what Phase 5's webhook looks up).
+6. **Rewrite test_workflow.py:** conftest-based client factory (fixes nonexistent `app.tests` import); replace `assert client.session` placeholders with real assertions (registered→completed no call; opted-out→stopped no email; unregistered→email+call mocks each called once; duplicate→409; email failure→failed status+error recorded).
+
+**Verify:** full pytest green; fresh-DB `alembic upgrade head` clean; manual: start outreach → 201 + persisted state, second start → 409. Merge → master.
+
+## Phase 5 — Retell AI voice integration (branch `feature/retell-voice-integration`, ~1 day)
+
+**Key files:** `backend/app/services/retell_service.py` (fix), `backend/app/api/routes/webhooks.py` (idempotency fix), new `tests/test_retell_service.py`, `tests/test_webhooks.py`.
+
+1. **Fix retell_service.py:** delete duplicate `process_call_result`; replace `httpx.run()` with sync `httpx.post` (verify exact endpoint/payload against live Retell docs at implementation time — likely `POST https://api.retell.ai/v1/create-call` with `retell_llm_dynamic_variables` carrying doctor context); normalize returns to `{"success": True, "call_id": ...}` / `{"success": False, "detail": ...}`. **Real mode only when RETELL_API_KEY/AGENT_ID/FROM_NUMBER set; demo mode otherwise.**
+2. **Webhook true idempotency:** actually USE `call_id` — look up CommunicationLog by `provider_reference == call_id`; already-processed → 200 immediately, no reprocessing, no new rows. Otherwise: resolve doctor via log's doctor_id, write outcome/transcript/summary, update Outreach (call_status, call_outcome, completed_at), opt-out outcomes set `doctor.opted_out=True`. Optional `RETELL_WEBHOOK_SECRET` header check (enforced only when set).
+3. **Tests:** retell service demo/real-mocked modes; webhook first-event processes, duplicate → 200 no change, invalid payload → 400, unknown call_id → 404.
+
+**Verify:** full pytest green; manual demo run: outreach → demo call_id → same webhook twice → single update, second returns 200 unchanged. **User-supplied Retell credentials** → one real call to a controlled test number. Merge → master.
+
+**User input needed:** Retell account/API key/agent ID/from-number/test phone; agent prompt per spec 05 §2 (AI disclosure).
+
+## Phase 6 — Dashboard (branch `feature/dashboard`, ~2 days)
+
+**Greenfield:** scaffold `frontend/` with create-next-app (App Router, TypeScript, Tailwind). Check Node toolchain first.
+
+1. **Backend additions first (small commit):** `GET /stats` (aggregate: totals, registered, emails sent, calls completed, active outreach) and `GET /activity` (communication logs joined with doctor names, newest-first). Tests for both.
+2. **Frontend:** `lib/api.ts` client (`NEXT_PUBLIC_API_URL`, default localhost:8000); TS types mirroring Pydantic schemas; pages: `/` overview (metric cards + recent activity), `/doctors` (search/filter table + add-doctor form), `/doctors/[id]` (details, outreach status, communication history), `/outreach` (start workflow, poll `GET /outreach/{id}` for live stage), `/activity` feed. Loading/empty/error states everywhere; no hardcoded metrics; consult the frontend-design skill.
+
+**Verify:** `npm run build` clean; `npm run dev` against running backend — create doctor from UI, start outreach, watch stage transition; backend pytest still green. Merge → master.
+
+## Phase 7 — Deployment (branch `feature/deployment`, ~1 day + external setup)
+
+1. **PostgreSQL** (Render free or Neon): `DATABASE_URL=postgresql+psycopg2://...`; add `psycopg2-binary`; run `alembic upgrade head` (session.py already honors DATABASE_URL from Phase 2).
+2. **Backend on Render:** build `pip install -r backend/requirements.txt`, start `uvicorn app.main:app` from `backend/`. CORS reads `FRONTEND_URL` from env. **Email: Render blocks SMTP → `EMAIL_PROVIDER=api`** (wire `ApiEmailService` fully — Resend + `EMAIL_API_KEY`). Configure Retell webhook URL to the public `/webhooks/retell`.
+3. **Frontend on Vercel:** import `frontend/`, set `NEXT_PUBLIC_API_URL`.
+4. **Access control (spec 7.4/7.5):** `X-API-Key` header (env `DASHBOARD_API_KEY`) on write/outreach endpoints, sent via a Next.js API route so the key never ships in the client bundle; webhook protected by shared secret.
+
+**Verify:** `GET /health` on Render URL; doctor created via frontend persists in Postgres across restart; email delivered via HTTPS provider; Retell webhook received on public URL; secrets absent from Vercel client bundle. **User input needed:** Render/Vercel/Postgres/Resend accounts + creds. Merge → master.
+
+## Phase 8 — Integration testing & finalization (branch `feature/integration-testing`, ~1 day)
+
+1. **`tests/test_e2e_scenarios.py`** — the 6 spec scenarios with mocked providers: (1) registers → completed, no call; (2) doesn't register → email → call → webhook → outcome stored; (3) opts out → refused, no communication; (4) email failure → error recorded, no call; (5) duplicate workflow → 409, mocks called once; (6) duplicate webhook → 200 both times, single update.
+2. **Manual run of all 6 against the deployed stack** with real integrations (controlled test doctor/inbox/number).
+3. **`README.md`** (root): setup, env vars, run, test, deploy, demo script.
+4. **Final audit:** branch history clean; no `.env` ever committed (`git log --all --diff-filter=A -- '*.env'`); full pytest green; `npm run build` green; deployed demo works end-to-end. Merge → master = release.
+
+## Risks & watch-items
+
+1. **Git divergence:** never merge `feature/backend-foundation` wholesale (stale email_service/doctor model conflict with working tree) — salvage files individually. Phase 0's WIP snapshot is the safety net; do it before any branch switching.
+2. **Alembic bootstrap:** chain assembled from two lineages; expect friction; prefer clean chain on fresh DBs, keep the existing if-missing guards.
+3. **Retell API drift:** verify endpoint/payload against live docs; demo-mode contract insulates the workflow.
+4. **SQLite→Postgres:** test UUID FK joins + timestamp defaults on Postgres before cutover; automated tests stay on in-memory SQLite.
+5. **Python 3.14:** pin all versions in requirements.txt from the working venv; watch langgraph StateGraph/MemorySaver API changes.
+6. **OneDrive/Windows:** spaces in path + OneDrive can lock SQLite files — quote all paths; suggest excluding repo from OneDrive sync.
+7. **Credentials never block:** demo mode is default; real-mode checks are one-off user-initiated verifications (Phase 2 Gmail, Phase 5 Retell, Phase 7 deploy creds).
