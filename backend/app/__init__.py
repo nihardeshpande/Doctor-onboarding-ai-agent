@@ -1,0 +1,1 @@
+"""Doctor onboarding AI agent - FastAPI application."""
