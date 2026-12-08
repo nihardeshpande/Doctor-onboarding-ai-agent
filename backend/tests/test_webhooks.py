@@ -99,6 +99,40 @@ def test_call_initiation_log_is_voice_channel(client):
         db.close()
 
 
+def test_second_outreach_does_not_overwrite_prior_call_id(client):
+    """Each outreach run gets its own call log; earlier call IDs stay resolvable."""
+    payload = {
+        "name": "Dr Repeat",
+        "email": f"{uuid.uuid4()}@example.com",
+        "phone": "+15550001111",
+    }
+    doctor_id = client.post("/doctors", json=payload).json()["id"]
+
+    first = client.post(f"/outreach/{doctor_id}/start")
+    assert first.status_code == 201
+    second = client.post(f"/outreach/{doctor_id}/start")
+    assert second.status_code == 201
+
+    db = _db()
+    try:
+        logs = (
+            db.query(CommunicationLog)
+            .filter(CommunicationLog.current_stage == "call_initiated")
+            .order_by(CommunicationLog.created_at)
+            .all()
+        )
+        assert len(logs) == 2
+        first_call, second_call = logs[0].provider_reference, logs[1].provider_reference
+        assert first_call and second_call and first_call != second_call
+        for call_id in (first_call, second_call):
+            assert client.post(
+                "/webhooks/retell",
+                json={"call_id": call_id, "status": "ended", "outcome": "completed"},
+            ).status_code == 200
+    finally:
+        db.close()
+
+
 def test_valid_webhook_processes_outcome(client):
     db = _db()
     try:

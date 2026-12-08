@@ -192,11 +192,14 @@ def initiate_call(state: WorkflowState, db: Session) -> WorkflowState:
         state.call_status = "in_progress"
         call_id = result.get("call_id")
         if call_id:
-            # The Phase 5 webhook looks the call up by this reference.
+            # The Phase 5 webhook looks the call up by this reference. Only
+            # reuse a row that has no reference yet, so a later outreach run
+            # never overwrites an earlier call ID.
             log = db.execute(
                 select(CommunicationLog).where(
                     CommunicationLog.doctor_id == uuid.UUID(state.doctor_id),
                     CommunicationLog.current_stage == "call_initiated",
+                    CommunicationLog.provider_reference.is_(None),
                 )
             ).scalars().first()
             if log is None:
