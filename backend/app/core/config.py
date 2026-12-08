@@ -22,5 +22,10 @@ class Settings(BaseSettings):
     smtp_username: str | None = None
     smtp_password: str | None = None
 
+    # Retell AI voice integration (Phase 4/5 — demo mode when any value is absent)
+    retell_api_key: str | None = None
+    retell_agent_id: str | None = None
+    retell_from_number: str | None = None
+
 
 settings = Settings()
