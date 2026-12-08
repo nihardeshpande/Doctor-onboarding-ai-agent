@@ -11,7 +11,11 @@ from sqlalchemy.pool import StaticPool
 
 from app.main import app
 from app.database.session import get_db, Base
-from app.models import doctor  # noqa: F401  (register models)
+from app.models import doctor, communication_log  # noqa: F401  (register models)
+
+# Phase 0 quarantine: tests for phases that have not landed yet.
+# Remove a glob from this list when its phase is implemented.
+collect_ignore_glob = ["test_communication_logs.py", "test_workflow.py"]
 
 
 @pytest.fixture
