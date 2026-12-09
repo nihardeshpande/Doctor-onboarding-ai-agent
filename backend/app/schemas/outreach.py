@@ -15,6 +15,7 @@ class OutreachRead(BaseModel):
     email_status: str
     call_status: str
     call_outcome: str | None
+    registration_status: str | None
     errors: list[dict[str, Any]]
     completed_at: datetime | None
     created_at: datetime

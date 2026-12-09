@@ -2,7 +2,14 @@ from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from app.api.routes import doctors, communication_logs, registration, outreach, webhooks
+from app.api.routes import (
+    doctors,
+    communication_logs,
+    dashboard,
+    registration,
+    outreach,
+    webhooks,
+)
 from app.core.config import settings
 
 app = FastAPI(title="Doctor Outreach Agent API")
@@ -31,3 +38,4 @@ app.include_router(registration.router)
 app.include_router(communication_logs.router)
 app.include_router(outreach.router)
 app.include_router(webhooks.router)
+app.include_router(dashboard.router)

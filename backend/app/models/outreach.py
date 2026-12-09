@@ -34,6 +34,7 @@ class Outreach(Base):
         String(32), nullable=False, default="pending"
     )
     call_outcome: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    registration_status: Mapped[str | None] = mapped_column(String(32), nullable=True)
     errors: Mapped[list[dict[str, Any]]] = mapped_column(
         JSON, nullable=False, default=list
     )
