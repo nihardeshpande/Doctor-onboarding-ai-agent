@@ -179,6 +179,8 @@ def initiate_call(state: WorkflowState, db: Session) -> WorkflowState:
             doctor_name=state.doctor_name,
             doctor_phone=state.doctor_details.get("phone", ""),
             doctor_email=state.doctor_email,
+            doctor_specialization=state.doctor_details.get("specialization", ""),
+            outreach_id=state.outreach_id,
         )
     except Exception as e:
         state.call_status = "failed"
@@ -190,11 +192,14 @@ def initiate_call(state: WorkflowState, db: Session) -> WorkflowState:
         state.call_status = "in_progress"
         call_id = result.get("call_id")
         if call_id:
-            # The Phase 5 webhook looks the call up by this reference.
+            # The Phase 5 webhook looks the call up by this reference. Only
+            # reuse a row that has no reference yet, so a later outreach run
+            # never overwrites an earlier call ID.
             log = db.execute(
                 select(CommunicationLog).where(
                     CommunicationLog.doctor_id == uuid.UUID(state.doctor_id),
                     CommunicationLog.current_stage == "call_initiated",
+                    CommunicationLog.provider_reference.is_(None),
                 )
             ).scalars().first()
             if log is None:
@@ -202,6 +207,7 @@ def initiate_call(state: WorkflowState, db: Session) -> WorkflowState:
                     doctor_id=uuid.UUID(state.doctor_id),
                     status="sent",
                     current_stage="call_initiated",
+                    channel="voice",
                 )
                 db.add(log)
             log.provider_reference = call_id
