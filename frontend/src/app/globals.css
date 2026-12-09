@@ -1,0 +1,107 @@
+@import "tailwindcss";
+
+/* Type: Newsreader (editorial serif) for the numbers and display copy,
+   Inter Tight (grotesk sans) for UI labels, tables and controls.
+   "Clinical record" palette: oxblood for the institution, jade for healthy,
+   amber for away, slate for anything inert. */
+@theme inline {
+  --font-sans: var(--font-sans);
+  --font-serif: var(--font-serif);
+
+  --color-ink: #211f1c;
+  --color-ink-soft: #625d56;
+  --color-ink-faint: #97918a;
+  --color-paper: #fbfaf7;
+  --color-paper-sunk: #f4f1ea;
+  --color-rule: #e2ddd3;
+  --color-oxblood: #6a2631;
+  --color-oxblood-deep: #4f1b24;
+  --color-signal-jade: #2c6a4f;
+  --color-signal-jade-soft: #e6efe9;
+  --color-signal-amber: #9a6215;
+  --color-signal-amber-soft: #f6ecdb;
+  --color-signal-slate: #6d6a64;
+  --color-signal-slate-soft: #efedea;
+  --color-live: #2c6a4f;
+}
+
+html {
+  color-scheme: light;
+}
+
+body {
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* One orchestrated entrance for page content; nothing else moves on its own. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.rise {
+  animation: rise 420ms cubic-bezier(0.22, 0.9, 0.24, 1) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise {
+    animation: none;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes pulse-dot {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+
+.live-dot {
+  display: inline-block;
+  inline-size: 7px;
+  block-size: 7px;
+  border-radius: 999px;
+  background: var(--color-live);
+  animation: pulse-dot 1.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .live-dot {
+    animation: none;
+  }
+}
+
+::selection {
+  background: #ecd9a7;
+  color: var(--color-ink);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-oxblood);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Thin, recessive scrollbar so long tables read as records. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-rule) transparent;
+}
