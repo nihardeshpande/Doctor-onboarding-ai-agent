@@ -1,7 +1,7 @@
-// Single API client for the FastAPI backend. Types mirror backend/app/schemas.
-export const API_URL = (
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
-).replace(/\/$/, "");
+// The browser always calls the same-origin /api prefix. In local development a
+// Next rewrite forwards it to the backend port; on Vercel a route handler
+// forwards it over the internal service binding.
+export const API_URL = (process.env.NEXT_PUBLIC_API_URL ?? "/api").replace(/\/$/, "");
 
 export type Doctor = {
   id: string;
@@ -99,6 +99,12 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
     });
   } catch {
     throw new ApiError(0, "Could not reach the API. Is the backend running?");
+  }
+
+  // A gateway-style error or HTML body means the API is down or unreachable.
+  const contentType = res.headers.get("content-type") ?? "";
+  if (!contentType.includes("application/json") && res.status >= 500) {
+    throw new ApiError(res.status, "The API is unavailable. Check that the backend is running.");
   }
 
   if (!res.ok) {
