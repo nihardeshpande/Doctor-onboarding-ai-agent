@@ -6,7 +6,11 @@ import { NextResponse } from "next/server";
 export const dynamic = "force-dynamic";
 
 async function forward(request: Request, ctx: { params: Promise<{ path: string[] }> }) {
-  const base = process.env.BACKEND_URL;
+  // On Vercel, BACKEND_URL comes from the service binding; in local development
+  // the backend runs on its own port.
+  const base =
+    process.env.BACKEND_URL ??
+    (process.env.NODE_ENV === "production" ? undefined : "http://localhost:8000");
   if (!base) {
     return NextResponse.json(
       { detail: "BACKEND_URL is not configured" },
@@ -21,6 +25,10 @@ async function forward(request: Request, ctx: { params: Promise<{ path: string[]
   const headers = new Headers();
   const contentType = request.headers.get("content-type");
   if (contentType) headers.set("content-type", contentType);
+
+  // Server-only secret: never read into a NEXT_PUBLIC_* variable or the client.
+  const apiKey = process.env.DASHBOARD_API_KEY;
+  if (apiKey) headers.set("x-api-key", apiKey);
 
   const res = await fetch(target, {
     method: request.method,

@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.security import require_api_key
 from app.database.session import get_db
 from app.models.doctor import Doctor
 from app.models.outreach import Outreach
@@ -23,6 +24,7 @@ TERMINAL_STATUSES = ("completed", "failed", "stopped")
     "/{doctor_id}/start",
     response_model=OutreachRead,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_api_key)],
 )
 def start_outreach_endpoint(doctor_id: uuid.UUID, db: Session = Depends(get_db)):
     """Run the onboarding workflow for a doctor.

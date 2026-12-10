@@ -1,3 +1,4 @@
+from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -8,6 +9,20 @@ class Settings(BaseSettings):
     debug: bool = True
     database_url: str = "sqlite:///./app.db"
     frontend_url: str = "http://localhost:3000"
+
+    # Phase 7 — when set, write/outreach endpoints require this X-API-Key.
+    dashboard_api_key: str | None = None
+
+    @field_validator("database_url")
+    @classmethod
+    def _use_psycopg_driver(cls, value: str) -> str:
+        """Hosted Postgres URLs (Render/Neon) carry no driver; requirements.txt
+        installs psycopg 3, not psycopg2, so name the driver explicitly."""
+        if value.startswith("postgres://"):
+            value = "postgresql://" + value.removeprefix("postgres://")
+        if value.startswith("postgresql://"):
+            value = "postgresql+psycopg://" + value.removeprefix("postgresql://")
+        return value
 
     # Email configuration (Phase 2 — Email Outreach)
     email_provider: str = "smtp"
