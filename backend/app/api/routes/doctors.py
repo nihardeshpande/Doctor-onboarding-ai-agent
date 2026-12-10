@@ -5,6 +5,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
+from app.core.security import require_api_key
 from app.database.session import get_db
 from app.models.doctor import Doctor
 from app.schemas.doctor import DoctorCreate, DoctorRead, DoctorUpdate
@@ -29,7 +30,12 @@ def list_doctors(
     return db.scalars(stmt).all()
 
 
-@router.post("", response_model=DoctorRead, status_code=status.HTTP_201_CREATED)
+@router.post(
+    "",
+    response_model=DoctorRead,
+    status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_api_key)],
+)
 def create_doctor(payload: DoctorCreate, db: Session = Depends(get_db)):
     doctor = Doctor(**payload.model_dump())
     db.add(doctor)
@@ -53,7 +59,11 @@ def get_doctor(doctor_id: uuid.UUID, db: Session = Depends(get_db)):
     return doctor
 
 
-@router.patch("/{doctor_id}", response_model=DoctorRead)
+@router.patch(
+    "/{doctor_id}",
+    response_model=DoctorRead,
+    dependencies=[Depends(require_api_key)],
+)
 def update_doctor(
     doctor_id: uuid.UUID, payload: DoctorUpdate, db: Session = Depends(get_db)
 ):

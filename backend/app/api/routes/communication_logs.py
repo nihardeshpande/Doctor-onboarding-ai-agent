@@ -11,6 +11,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
+from app.core.security import require_api_key
 from app.database.session import get_db
 from app.models.doctor import Doctor
 from app.models.communication_log import CommunicationLog
@@ -75,6 +76,7 @@ def find_sent_log(doctor_id: uuid.UUID, db: Session) -> CommunicationLog | None:
     "/{doctor_id}/send-email",
     response_model=CommunicationLogRead,
     status_code=status.HTTP_201_CREATED,
+    dependencies=[Depends(require_api_key)],
 )
 def send_email_to_doctor(doctor_id: str, db: Session = Depends(get_db)):
     """Send an invitation email to a doctor and record the delivery outcome.

@@ -6,6 +6,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.core.security import require_api_key
 from app.database.session import get_db
 from app.models.doctor import Doctor
 from app.schemas.doctor import DoctorRead
@@ -14,7 +15,11 @@ from app.schemas.registration import RegistrationUpdate
 router = APIRouter(prefix="/doctors", tags=["registration"])
 
 
-@router.patch("/{doctor_id}/registration", response_model=DoctorRead)
+@router.patch(
+    "/{doctor_id}/registration",
+    response_model=DoctorRead,
+    dependencies=[Depends(require_api_key)],
+)
 def update_registration_status(
     doctor_id: uuid.UUID,
     payload: RegistrationUpdate,
